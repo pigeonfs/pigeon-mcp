@@ -54,7 +54,7 @@ PIGEON_BASE_URL = "https://pigeonfs.com"
 SENDER_EMAIL_ADDRESS = "ada@yourdomain.com"
 ```
 
-Then ask Grok to verify the domain, and to create a newsletter. `verify_domain` rechecks DNS. `create_newsletter` returns `url`, the public subscribe page. It does not send an issue.
+Then ask Grok to verify the domain, and to create a newsletter. `verify_domain` rechecks DNS. `create_newsletter` returns `url`, the public subscribe page. It does not send an issue. `create_newsletter_issue` saves the HTML issue. `publish_newsletter_issue` sends that issue to confirmed readers.
 
 The same page can be created without the agent:
 
@@ -69,7 +69,7 @@ curl -X POST https://pigeonfs.com/api/newsletters \
 
 - **Emails:** `send_email`, `list_emails`, `get_email`, `cancel_email`
 - **Domains:** `list_domains`, `create_domain`, `verify_domain` (create/verify need a full-access key)
-- **Newsletters:** `list_newsletters`, `create_newsletter`, `get_newsletter`
+- **Newsletters:** `list_newsletters`, `create_newsletter`, `get_newsletter`, `create_newsletter_issue`, `publish_newsletter_issue`
 - **Contacts:** `create_contact`
 - **Automations:** `trigger_automation`
 

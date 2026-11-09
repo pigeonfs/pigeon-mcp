@@ -132,6 +132,42 @@ server.tool("get_newsletter", "Get one newsletter, including its public url", {
   id: z.string()
 }, async ({ id }) => jsonResult(await api("GET", `/api/newsletters/${id}`)));
 
+server.tool(
+  "create_newsletter_issue",
+  "Save an HTML issue on a newsletter. Does not send it. Confirmed readers receive it only after publish_newsletter_issue.",
+  {
+    newsletter_id: z.string().describe("Newsletter id from list_newsletters or get_newsletter"),
+    name: z.string().describe("Issue name in the dashboard, up to 80 characters"),
+    subject: z.string().describe("Email subject, up to 200 characters"),
+    html: z.string().describe("HTML body. {{name}} and {{email}} are filled for each reader."),
+    text: z.string().optional().describe("Plain text body. Derived from the HTML when omitted."),
+    scheduled_at: z.string().optional().describe("ISO 8601 time. A future time keeps the issue scheduled.")
+  },
+  async (args) => {
+    const body = await api("POST", `/api/newsletters/${args.newsletter_id}/campaigns`, {
+      name: args.name,
+      subject: args.subject,
+      html: args.html,
+      text: args.text,
+      scheduled_at: args.scheduled_at
+    });
+    return jsonResult(body);
+  }
+);
+
+server.tool(
+  "publish_newsletter_issue",
+  "Send a saved newsletter issue to confirmed readers. A second call reports that it was already sent.",
+  {
+    newsletter_id: z.string(),
+    campaign_id: z.string().describe("Issue id returned by create_newsletter_issue")
+  },
+  async ({ newsletter_id, campaign_id }) =>
+    jsonResult(
+      await api("POST", `/api/newsletters/${newsletter_id}/campaigns/${campaign_id}/publish`)
+    )
+);
+
 const transport = new StdioServerTransport();
 await server.connect(transport);
 
