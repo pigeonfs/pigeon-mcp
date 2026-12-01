@@ -4,19 +4,25 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 
-const apiKey = process.env.PIGEON_API_KEY || argValue("--key");
-const baseUrl = (process.env.PIGEON_BASE_URL || "http://localhost:4005").replace(/\/$/, "");
+const apiKey = process.env.PIGEON_API_KEY || argValue("--key") || "";
+const baseUrl = (process.env.PIGEON_BASE_URL || "https://pigeonfs.com").replace(/\/$/, "");
 const defaultFrom = process.env.SENDER_EMAIL_ADDRESS || argValue("--sender") || "";
-
-if (!apiKey) {
-  console.error("PIGEON_API_KEY (or --key) is required");
-  process.exit(1);
-}
 
 const server = new McpServer({
   name: "pigeon",
-  version: "0.2.0"
+  version: "0.4.0"
 });
+
+server.tool(
+  "signup_account",
+  "Create a Pigeon account from an email. Sends the confirmation message. Returns an API key that cannot send until the address is confirmed. Does not need PIGEON_API_KEY.",
+  { email: z.string().describe("Account email") },
+  async ({ email }) => jsonResult(await publicApi("POST", "/api/signup", { email }))
+);
+
+server.tool("get_account", "Read whether the API key's account email is confirmed", {}, async () =>
+  jsonResult(await api("GET", "/api/account"))
+);
 
 server.tool(
   "send_email",
@@ -70,12 +76,12 @@ server.tool("list_domains", "List sending domains", {}, async () =>
   jsonResult(await api("GET", "/api/domains"))
 );
 
-server.tool("create_domain", "Add a sending domain (full-access API key)", {
+server.tool("create_domain", "Add a sending domain (full access API key)", {
   name: z.string(),
   region: z.string().optional()
 }, async (args) => jsonResult(await api("POST", "/api/domains", args)));
 
-server.tool("verify_domain", "Re-check domain DNS / SES verification", {
+server.tool("verify_domain", "Re-check domain DNS verification", {
   id: z.string()
 }, async ({ id }) => jsonResult(await api("POST", `/api/domains/${id}/verify`)));
 
@@ -184,7 +190,18 @@ function textResult(text) {
   return { content: [{ type: "text", text }], isError: true };
 }
 
+async function publicApi(method, path, body, query) {
+  return request(method, path, body, query, false);
+}
+
 async function api(method, path, body, query) {
+  if (!apiKey) {
+    throw new Error("Set PIGEON_API_KEY or call signup_account first");
+  }
+  return request(method, path, body, query, true);
+}
+
+async function request(method, path, body, query, authed) {
   const url = new URL(baseUrl + path);
   if (query) {
     for (const [key, value] of Object.entries(query)) {
@@ -194,8 +211,8 @@ async function api(method, path, body, query) {
   const response = await fetch(url, {
     method,
     headers: {
-      Authorization: `Bearer ${apiKey}`,
       Accept: "application/json",
+      ...(authed ? { Authorization: `Bearer ${apiKey}` } : {}),
       ...(body ? { "Content-Type": "application/json" } : {})
     },
     body: body ? JSON.stringify(body) : undefined
@@ -203,7 +220,8 @@ async function api(method, path, body, query) {
   const text = await response.text();
   const data = text ? JSON.parse(text) : null;
   if (!response.ok) {
-    throw new Error(data?.message || response.statusText);
+    const detail = data?.name ? `${data.name}: ${data.message || response.statusText}` : null;
+    throw new Error(detail || data?.message || response.statusText);
   }
   return data;
 }
